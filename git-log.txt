@@ -1,0 +1,89 @@
+commit 01f93c3fb4adcb7b8d4677e0e278cccbdd3d137b
+Author: Rushian <gmquan2006@gmail.com>
+Date:   Sat Dec 5 20:18:05 2026 +0700
+
+    Step 7: add README.md and verify executable JAR packaging
+
+ README.md           | 152 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ data/state_log.csv  |  55 +++++++++----------
+ data/trip_stats.csv |   8 ++-
+ 3 files changed, 183 insertions(+), 32 deletions(-)
+
+commit 8fb0d3ed10a2165b794154e7b545c9b9ebe06064
+Author: Rushian <gmquan2006@gmail.com>
+Date:   Sat Dec 5 16:42:58 2026 +0700
+
+    Step 6: add 2-elevator extension with DispatchPolicy (NearestSmart & LeastLoaded)
+
+ data/state_log.csv               |  48 +++++----
+ data/trip_stats.csv              |  10 +-
+ src/config/Config.java           |   1 +
+ src/core/DispatchPolicy.java     | 108 +++++++++++++++++++
+ src/core/ElevatorController.java |  63 ++++++++---
+ src/network/ElevatorServer.java  |  89 +++++++++++----
+ test/Step6Test.java              | 228 +++++++++++++++++++++++++++++++++++++++
+ 7 files changed, 483 insertions(+), 64 deletions(-)
+
+commit f9a2b82ae95b6dbfe71d05ff2150443502b4b4e6
+Author: Rushian <gmquan2006@gmail.com>
+Date:   Sat Dec 5 15:30:30 2026 +0700
+
+    Step 5: add end-to-end integration test covering concurrency, errors, abrupt disconnect, deadlock and CSV
+
+ data/state_log.csv  |  38 +++---
+ data/trip_stats.csv |   9 +-
+ test/Step5Test.java | 327 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 353 insertions(+), 21 deletions(-)
+
+commit 81050bbae797e6ddfe6175fb0ce1e9696732b8cc
+Author: Rushian <gmquan2006@gmail.com>
+Date:   Sat Dec 5 15:19:35 2026 +0700
+
+    Step 4: implement StatsService with Java Streams, Collectors, CSV export and integrate into ElevatorServer
+
+ data/state_log.csv              |  18 +++
+ data/trip_stats.csv             |   5 +
+ src/analytics/StatsService.java | 312 ++++++++++++++++++++++++++++++++++++++++
+ src/network/ElevatorServer.java |  40 +++---
+ test/Step4Test.java             | 100 +++++++++++++
+ 5 files changed, 455 insertions(+), 20 deletions(-)
+
+commit 61ea76633ea209ef367e2b2cfbddd3028ca6ba3a
+Author: Rushian <gmquan2006@gmail.com>
+Date:   Sat Dec 5 14:51:31 2026 +0700
+
+    Step 3: implement multithreaded TCP ElevatorServer, ClientHandler, PassengerClient with targeted notifications
+
+ src/network/ClientHandler.java   | 147 ++++++++++++++++++++++++++
+ src/network/ElevatorServer.java  | 220 +++++++++++++++++++++++++++++++++++++++
+ src/network/PassengerClient.java |  86 +++++++++++++++
+ 3 files changed, 453 insertions(+)
+
+commit d0bc50f35d3b4551843b0ee7bf2a691b49f54f58
+Author: Rushian <gmquan2006@gmail.com>
+Date:   Sat Dec 5 13:44:56 2026 +0700
+
+    Step 2: implement ElevatorController (TreeSet, wait/notifyAll, LOOK) and ElevatorWorker
+
+ src/core/ElevatorController.java | 531 +++++++++++++++++++++++++++++++++++++++
+ src/core/ElevatorWorker.java     |  47 ++++
+ test/Step2Test.java              | 109 ++++++++
+ 3 files changed, 687 insertions(+)
+
+commit 907f6328f245aded2ba8c3713e7039326acdb823
+Author: Rushian <gmquan2006@gmail.com>
+Date:   Sat Dec 5 13:32:28 2026 +0700
+
+    Step 1: init project structure, Config, enums, records, custom exceptions
+
+ .gitignore                               |  4 +++
+ src/config/Config.java                   | 29 +++++++++++++++++
+ src/exception/InvalidFloorException.java |  7 ++++
+ src/exception/ProtocolException.java     |  7 ++++
+ src/model/Direction.java                 |  7 ++++
+ src/model/ElevatorState.java             |  8 +++++
+ src/model/PassengerRequest.java          | 21 ++++++++++++
+ src/model/StateLog.java                  | 13 ++++++++
+ src/model/TripStat.java                  | 12 +++++++
+ test/Step1Test.java                      | 56 ++++++++++++++++++++++++++++++++
+ 10 files changed, 164 insertions(+)
