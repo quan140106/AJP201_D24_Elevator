@@ -2,6 +2,7 @@ package network;
 
 import analytics.StatsService;
 import config.Config;
+import core.DispatchPolicy;
 import core.ElevatorController;
 import core.ElevatorWorker;
 import exception.InvalidFloorException;
@@ -13,53 +14,85 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
 public class ElevatorServer implements ElevatorController.EventListener {
 
     private final int port;
-    private final ElevatorController controller;
+    private final List<ElevatorController> controllers;
+    private final DispatchPolicy dispatchPolicy;
     private final StatsService statsService;
     private final ExecutorService clientPool;
     private final AtomicInteger clientSequence;
+    private final AtomicLong requestIdGenerator;
     private final Set<ClientHandler> activeClients;
     private final ConcurrentHashMap<Long, ClientHandler> requestOwners;
 
     private volatile boolean running;
     private volatile ServerSocket serverSocket;
-    private Thread workerThread;
+    private final List<Thread> workerThreads;
 
     public ElevatorServer(int port) {
-        this(port, new StatsService());
+        this(port, Config.ELEVATOR_COUNT, DispatchPolicy.smartNearest(), new StatsService());
     }
 
     public ElevatorServer(int port, StatsService statsService) {
+        this(port, Config.ELEVATOR_COUNT, DispatchPolicy.smartNearest(), statsService);
+    }
+
+    public ElevatorServer(int port, int elevatorCount, DispatchPolicy dispatchPolicy, StatsService statsService) {
+        int safeCount = Math.max(1, elevatorCount);
         this.port = port;
-        this.controller = new ElevatorController(1);
-        this.statsService = statsService;
+        this.dispatchPolicy = dispatchPolicy != null ? dispatchPolicy : DispatchPolicy.smartNearest();
+        this.statsService = statsService != null ? statsService : new StatsService();
         this.clientPool = Executors.newFixedThreadPool(Config.MAX_CLIENT_THREADS);
         this.clientSequence = new AtomicInteger(1);
+        this.requestIdGenerator = new AtomicLong(1L);
         this.activeClients = ConcurrentHashMap.newKeySet();
         this.requestOwners = new ConcurrentHashMap<>();
+        this.workerThreads = new ArrayList<>();
         this.running = false;
-        this.controller.addEventListener(this);
+
+        List<ElevatorController> list = new ArrayList<>();
+        for (int id = 1; id <= safeCount; id++) {
+            ElevatorController controller = new ElevatorController(id, requestIdGenerator);
+            controller.addEventListener(this);
+            list.add(controller);
+        }
+        this.controllers = Collections.unmodifiableList(list);
     }
 
     public StatsService getStatsService() {
         return statsService;
     }
 
+    public int getElevatorCount() {
+        return controllers.size();
+    }
+
     public void start() {
         running = true;
 
-        // Khoi dong luong dieu khien thang may
-        workerThread = new Thread(new ElevatorWorker(controller), "Elevator-Worker-1");
-        workerThread.start();
+        // Khoi dong luong dieu khien cho tung thang may
+        workerThreads.clear();
+        for (ElevatorController controller : controllers) {
+            Thread worker = new Thread(
+                    new ElevatorWorker(controller),
+                    "Elevator-Worker-" + controller.getElevatorId()
+            );
+            workerThreads.add(worker);
+            worker.start();
+        }
 
         // Dang ky hook de Ctrl+C tat Server sach se va xuat bao cao CSV
         Runtime.getRuntime().addShutdownHook(new Thread(this::stop, "Server-Shutdown-Hook"));
@@ -70,6 +103,8 @@ public class ElevatorServer implements ElevatorController.EventListener {
             System.out.println("=== ELEVATOR TCP SERVER DANG CHAY ===");
             System.out.println("Lang nghe tai " + Config.HOST + ":" + port
                     + " | So tang: " + Config.MIN_FLOOR + ".." + Config.MAX_FLOOR
+                    + " | So thang: " + controllers.size()
+                    + " | Chien luoc: " + dispatchPolicy.name()
                     + " | Max client threads: " + Config.MAX_CLIENT_THREADS);
             System.out.println("CSV StateLog : " + statsService.getStateLogPath().toAbsolutePath());
             System.out.println("CSV TripStats: " + statsService.getTripStatsPath().toAbsolutePath());
@@ -121,11 +156,13 @@ public class ElevatorServer implements ElevatorController.EventListener {
         activeClients.clear();
         requestOwners.clear();
 
-        // 3. Dung luong thang may sach se bang shutdown() + notifyAll()
-        controller.shutdown();
-        if (workerThread != null) {
+        // 3. Dung tat ca luong thang may sach se bang shutdown() + notifyAll()
+        for (ElevatorController controller : controllers) {
+            controller.shutdown();
+        }
+        for (Thread worker : workerThreads) {
             try {
-                workerThread.join(2000);
+                worker.join(2000);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -148,18 +185,27 @@ public class ElevatorServer implements ElevatorController.EventListener {
         System.out.println("[SHUTDOWN] ElevatorServer da dung an toan.");
     }
 
-    // Dang ky yeu cau va gan chu so huu requestId trong cung monitor cua controller
+    // Chon thang bang DispatchPolicy, dang ky yeu cau va gan chu so huu requestId an toan
     public PassengerRequest submitRequestForClient(ClientHandler handler, int fromFloor, int toFloor)
             throws InvalidFloorException {
-        synchronized (controller) {
-            PassengerRequest request = controller.submitRequest(handler.getClientName(), fromFloor, toFloor);
+        ElevatorController.validateFloors(fromFloor, toFloor);
+
+        ElevatorController chosen = dispatchPolicy.selectElevator(controllers, fromFloor, toFloor);
+        synchronized (chosen) {
+            PassengerRequest request = chosen.submitRequest(handler.getClientName(), fromFloor, toFloor);
             requestOwners.put(request.requestId(), handler);
+            System.out.printf("[DISPATCH] Req#%d (%s: %d->%d) -> giao cho Elevator#%d (%s)%n",
+                    request.requestId(), handler.getClientName(), fromFloor, toFloor,
+                    chosen.getElevatorId(), dispatchPolicy.name());
             return request;
         }
     }
 
     public String getStatusSummary() {
-        return controller.getStatusSummary() + " | ActiveClients=" + activeClients.size();
+        String elevatorsStatus = controllers.stream()
+                .map(ElevatorController::getStatusSummary)
+                .collect(Collectors.joining(" || "));
+        return elevatorsStatus + " | ActiveClients=" + activeClients.size();
     }
 
     public String getStatsSummary() {
@@ -183,8 +229,9 @@ public class ElevatorServer implements ElevatorController.EventListener {
 
     @Override
     public void onPassengerPickedUp(int elevatorId, PassengerRequest request, long waitTimeMs) {
-        System.out.printf("  >>> DON KHACH | Req#%d (%s) tai tang %d -> tang %d | wait=%dms%n",
-                request.requestId(), request.clientName(), request.fromFloor(), request.toFloor(), waitTimeMs);
+        System.out.printf("  >>> DON KHACH | Elevator#%d | Req#%d (%s) tai tang %d -> tang %d | wait=%dms%n",
+                elevatorId, request.requestId(), request.clientName(),
+                request.fromFloor(), request.toFloor(), waitTimeMs);
 
         ClientHandler owner = requestOwners.get(request.requestId());
         if (owner != null) {
@@ -199,8 +246,8 @@ public class ElevatorServer implements ElevatorController.EventListener {
     public void onPassengerDroppedOff(int elevatorId, TripStat tripStat) {
         statsService.recordTripStat(tripStat);
 
-        System.out.printf("  <<< TRA KHACH | Req#%d (%s) tai tang %d | wait=%dms | travel=%dms%n",
-                tripStat.requestId(), tripStat.clientName(), tripStat.toFloor(),
+        System.out.printf("  <<< TRA KHACH | Elevator#%d | Req#%d (%s) tai tang %d | wait=%dms | travel=%dms%n",
+                elevatorId, tripStat.requestId(), tripStat.clientName(), tripStat.toFloor(),
                 tripStat.waitTimeMs(), tripStat.travelTimeMs());
 
         ClientHandler owner = requestOwners.remove(tripStat.requestId());

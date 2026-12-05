@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class ElevatorController {
 
@@ -27,6 +28,16 @@ public class ElevatorController {
         MOVE_DOWN,
         IDLE,
         SHUTDOWN
+    }
+
+    // Anh chup trang thai nhat quan cua 1 thang de DispatchPolicy danh gia ma khong gay deadlock
+    public record Snapshot(
+            int elevatorId,
+            int currentFloor,
+            ElevatorState state,
+            Direction direction,
+            int pendingLoad
+    ) {
     }
 
     public interface EventListener {
@@ -50,11 +61,11 @@ public class ElevatorController {
     }
 
     private final int elevatorId;
+    private final AtomicLong requestIdGenerator;
     private int currentFloor;
     private ElevatorState state;
     private Direction direction;
     private boolean running;
-    private long nextRequestId;
 
     // TreeSet quan ly cac tang can dung theo chieu len va chieu xuong
     private final TreeSet<Integer> upStops;
@@ -70,21 +81,41 @@ public class ElevatorController {
     private final List<EventListener> listeners;
 
     public ElevatorController() {
-        this(1);
+        this(1, new AtomicLong(1L));
     }
 
     public ElevatorController(int elevatorId) {
+        this(elevatorId, new AtomicLong(1L));
+    }
+
+    public ElevatorController(int elevatorId, AtomicLong requestIdGenerator) {
         this.elevatorId = elevatorId;
+        this.requestIdGenerator = requestIdGenerator != null ? requestIdGenerator : new AtomicLong(1L);
         this.currentFloor = Config.INITIAL_FLOOR;
         this.state = ElevatorState.IDLE;
         this.direction = Direction.NONE;
         this.running = true;
-        this.nextRequestId = 1L;
         this.upStops = new TreeSet<>();
         this.downStops = new TreeSet<>();
         this.waitingPassengers = new HashMap<>();
         this.onboardPassengers = new HashMap<>();
         this.listeners = new CopyOnWriteArrayList<>();
+    }
+
+    public static void validateFloors(int fromFloor, int toFloor) throws InvalidFloorException {
+        if (!Config.isValidFloor(fromFloor)) {
+            throw new InvalidFloorException(
+                    "Tang goi khong hop le: " + fromFloor + " (cho phep " + Config.MIN_FLOOR + ".." + Config.MAX_FLOOR + ")"
+            );
+        }
+        if (!Config.isValidFloor(toFloor)) {
+            throw new InvalidFloorException(
+                    "Tang den khong hop le: " + toFloor + " (cho phep " + Config.MIN_FLOOR + ".." + Config.MAX_FLOOR + ")"
+            );
+        }
+        if (fromFloor == toFloor) {
+            throw new InvalidFloorException("Tang goi va tang den phai khac nhau (" + fromFloor + ")");
+        }
     }
 
     public void addEventListener(EventListener listener) {
@@ -101,26 +132,24 @@ public class ElevatorController {
         return elevatorId;
     }
 
+    public synchronized Snapshot getSnapshot() {
+        return new Snapshot(
+                elevatorId,
+                currentFloor,
+                state,
+                direction,
+                countWaitingLocked() + countOnboardLocked()
+        );
+    }
+
     // Nhan yeu cau tu nhieu Client dong thoi (synchronized + notifyAll)
     public synchronized PassengerRequest submitRequest(String clientName, int fromFloor, int toFloor)
             throws InvalidFloorException {
-        if (!Config.isValidFloor(fromFloor)) {
-            throw new InvalidFloorException(
-                    "Tang goi khong hop le: " + fromFloor + " (cho phep " + Config.MIN_FLOOR + ".." + Config.MAX_FLOOR + ")"
-            );
-        }
-        if (!Config.isValidFloor(toFloor)) {
-            throw new InvalidFloorException(
-                    "Tang den khong hop le: " + toFloor + " (cho phep " + Config.MIN_FLOOR + ".." + Config.MAX_FLOOR + ")"
-            );
-        }
-        if (fromFloor == toFloor) {
-            throw new InvalidFloorException("Tang goi va tang den phai khac nhau (" + fromFloor + ")");
-        }
+        validateFloors(fromFloor, toFloor);
 
         String safeClient = (clientName == null || clientName.isBlank()) ? "Anonymous" : clientName.trim();
         PassengerRequest request = new PassengerRequest(
-                nextRequestId++,
+                requestIdGenerator.getAndIncrement(),
                 safeClient,
                 fromFloor,
                 toFloor,

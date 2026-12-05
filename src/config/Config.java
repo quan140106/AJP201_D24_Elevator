@@ -13,6 +13,7 @@ public final class Config {
     public static final int MIN_FLOOR = 1;
     public static final int MAX_FLOOR = 10;
     public static final int INITIAL_FLOOR = 1;
+    public static final int ELEVATOR_COUNT = 2;
 
     // Thời gian mô phỏng (mili-giây)
     public static final long FLOOR_TRAVEL_MS = 600;
