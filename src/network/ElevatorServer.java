@@ -1,5 +1,6 @@
 package network;
 
+import analytics.StatsService;
 import config.Config;
 import core.ElevatorController;
 import core.ElevatorWorker;
@@ -18,36 +19,39 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 
 public class ElevatorServer implements ElevatorController.EventListener {
 
     private final int port;
     private final ElevatorController controller;
+    private final StatsService statsService;
     private final ExecutorService clientPool;
     private final AtomicInteger clientSequence;
     private final Set<ClientHandler> activeClients;
     private final ConcurrentHashMap<Long, ClientHandler> requestOwners;
-
-    // Bo dem co ban cho lenh STATS o Buoc 3 (Buoc 4 se thay bang StatsService)
-    private final AtomicInteger completedTripsCount;
-    private final AtomicLong totalWaitTimeMs;
 
     private volatile boolean running;
     private volatile ServerSocket serverSocket;
     private Thread workerThread;
 
     public ElevatorServer(int port) {
+        this(port, new StatsService());
+    }
+
+    public ElevatorServer(int port, StatsService statsService) {
         this.port = port;
         this.controller = new ElevatorController(1);
+        this.statsService = statsService;
         this.clientPool = Executors.newFixedThreadPool(Config.MAX_CLIENT_THREADS);
         this.clientSequence = new AtomicInteger(1);
         this.activeClients = ConcurrentHashMap.newKeySet();
         this.requestOwners = new ConcurrentHashMap<>();
-        this.completedTripsCount = new AtomicInteger(0);
-        this.totalWaitTimeMs = new AtomicLong(0);
         this.running = false;
         this.controller.addEventListener(this);
+    }
+
+    public StatsService getStatsService() {
+        return statsService;
     }
 
     public void start() {
@@ -57,7 +61,7 @@ public class ElevatorServer implements ElevatorController.EventListener {
         workerThread = new Thread(new ElevatorWorker(controller), "Elevator-Worker-1");
         workerThread.start();
 
-        // Dang ky hook de Ctrl+C tat Server sach se
+        // Dang ky hook de Ctrl+C tat Server sach se va xuat bao cao CSV
         Runtime.getRuntime().addShutdownHook(new Thread(this::stop, "Server-Shutdown-Hook"));
 
         // Mo ServerSocket bang try-with-resources
@@ -67,6 +71,8 @@ public class ElevatorServer implements ElevatorController.EventListener {
             System.out.println("Lang nghe tai " + Config.HOST + ":" + port
                     + " | So tang: " + Config.MIN_FLOOR + ".." + Config.MAX_FLOOR
                     + " | Max client threads: " + Config.MAX_CLIENT_THREADS);
+            System.out.println("CSV StateLog : " + statsService.getStateLogPath().toAbsolutePath());
+            System.out.println("CSV TripStats: " + statsService.getTripStatsPath().toAbsolutePath());
             System.out.println("Nhan Ctrl+C de dung Server an toan.");
 
             while (running) {
@@ -136,11 +142,13 @@ public class ElevatorServer implements ElevatorController.EventListener {
             Thread.currentThread().interrupt();
         }
 
+        // 5. Dong bo xuat CSV va in bao cao thong ke Streams
+        statsService.exportAllToCsv();
+        System.out.println(statsService.formatDetailedReport());
         System.out.println("[SHUTDOWN] ElevatorServer da dung an toan.");
     }
 
     // Dang ky yeu cau va gan chu so huu requestId trong cung monitor cua controller
-    // De dam bao requestOwners luon duoc cap nhat TRUOC khi ElevatorWorker thuc day
     public PassengerRequest submitRequestForClient(ClientHandler handler, int fromFloor, int toFloor)
             throws InvalidFloorException {
         synchronized (controller) {
@@ -155,13 +163,7 @@ public class ElevatorServer implements ElevatorController.EventListener {
     }
 
     public String getStatsSummary() {
-        int count = completedTripsCount.get();
-        if (count == 0) {
-            return "Chua co chuyen di nao hoan thanh.";
-        }
-        double avgWait = (double) totalWaitTimeMs.get() / count;
-        return String.format("Da hoan thanh: %d chuyen | Thoi gian cho TB: %.1f ms (chi tiet Streams/CSV se bo sung o Buoc 4)",
-                count, avgWait);
+        return statsService.getCompactSummary();
     }
 
     public void removeClient(ClientHandler handler) {
@@ -174,6 +176,7 @@ public class ElevatorServer implements ElevatorController.EventListener {
 
     @Override
     public void onStateChanged(StateLog log) {
+        statsService.recordStateLog(log);
         System.out.printf("[STATE] Elevator#%d | Tang %2d | %-11s | Huong %-4s | Pending=%d%n",
                 log.elevatorId(), log.floor(), log.state(), log.direction(), log.pendingCount());
     }
@@ -183,7 +186,6 @@ public class ElevatorServer implements ElevatorController.EventListener {
         System.out.printf("  >>> DON KHACH | Req#%d (%s) tai tang %d -> tang %d | wait=%dms%n",
                 request.requestId(), request.clientName(), request.fromFloor(), request.toFloor(), waitTimeMs);
 
-        // Chi gui thong bao cho DUNG Client da tao requestId nay
         ClientHandler owner = requestOwners.get(request.requestId());
         if (owner != null) {
             owner.sendMessage(String.format(
@@ -195,14 +197,12 @@ public class ElevatorServer implements ElevatorController.EventListener {
 
     @Override
     public void onPassengerDroppedOff(int elevatorId, TripStat tripStat) {
-        completedTripsCount.incrementAndGet();
-        totalWaitTimeMs.addAndGet(tripStat.waitTimeMs());
+        statsService.recordTripStat(tripStat);
 
         System.out.printf("  <<< TRA KHACH | Req#%d (%s) tai tang %d | wait=%dms | travel=%dms%n",
                 tripStat.requestId(), tripStat.clientName(), tripStat.toFloor(),
                 tripStat.waitTimeMs(), tripStat.travelTimeMs());
 
-        // Chi gui thong bao cho DUNG Client so huu requestId va xoa khoi map
         ClientHandler owner = requestOwners.remove(tripStat.requestId());
         if (owner != null) {
             owner.sendMessage(String.format(
