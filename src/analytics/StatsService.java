@@ -176,17 +176,44 @@ public class StatsService {
 
     // ================== THONG KE BANG JAVA STREAMS & COLLECTORS ==================
 
+    /**
+     * Tính thống kê tổng hợp thời gian chờ (waitTimeMs) trên toàn bộ N chuyến đi đã hoàn thành.
+     *
+     * Các công thức bên trong LongSummaryStatistics (với x_i = waitTimeMs của chuyến thứ i):
+     * - count   : N (tổng số chuyến đi)
+     * - sum     : tổng(x_i) với i = 1..N (tổng thời gian chờ, đơn vị ms)
+     * - average : sum / N nếu N > 0, ngược lại = 0.0 (thời gian chờ trung bình, đơn vị ms)
+     * - min     : min(x_1, ..., x_N) (thời gian chờ ngắn nhất, đơn vị ms)
+     * - max     : max(x_1, ..., x_N) (thời gian chờ lâu nhất, đơn vị ms)
+     */
     public LongSummaryStatistics getWaitTimeSummary() {
         return getTripStatsSnapshot().stream()
                 .collect(Collectors.summarizingLong(TripStat::waitTimeMs));
     }
 
+    /**
+     * Tính thống kê tổng hợp thời gian di chuyển (travelTimeMs) trên toàn bộ N chuyến đi.
+     *
+     * Các công thức bên trong LongSummaryStatistics (với y_i = travelTimeMs của chuyến thứ i):
+     * - count   : N (tổng số chuyến đi)
+     * - sum     : tổng(y_i) với i = 1..N (tổng thời gian di chuyển, đơn vị ms)
+     * - average : sum / N nếu N > 0, ngược lại = 0.0 (thời gian di chuyển trung bình, đơn vị ms)
+     * - min     : min(y_1, ..., y_N) (thời gian di chuyển ngắn nhất, đơn vị ms)
+     * - max     : max(y_1, ..., y_N) (thời gian di chuyển lâu nhất, đơn vị ms)
+     */
     public LongSummaryStatistics getTravelTimeSummary() {
         return getTripStatsSnapshot().stream()
                 .collect(Collectors.summarizingLong(TripStat::travelTimeMs));
     }
 
-    // Nhom thong ke thoi gian cho theo tang goi (fromFloor), sap xep tang dan theo tang
+    /**
+     * Nhóm thống kê thời gian chờ (waitTimeMs) theo từng tầng gọi (fromFloor), sắp xếp tăng dần theo tầng.
+     *
+     * Với mỗi tầng f (nhóm có N_f chuyến đi xuất phát từ tầng f):
+     * - count   : N_f (số chuyến gọi từ tầng f)
+     * - average : (tổng waitTimeMs tại tầng f) / N_f (thời gian chờ trung bình tại tầng f, đơn vị ms)
+     * - min/max : thời gian chờ ngắn nhất / lâu nhất tại tầng f (đơn vị ms)
+     */
     public Map<Integer, LongSummaryStatistics> getWaitStatsByFromFloor() {
         return getTripStatsSnapshot().stream()
                 .collect(Collectors.groupingBy(

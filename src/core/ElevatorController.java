@@ -133,6 +133,9 @@ public class ElevatorController {
     }
 
     public synchronized Snapshot getSnapshot() {
+        // Công thức tổng tải hiện tại: pendingLoad = countWaitingLocked() + countOnboardLocked()
+        // - countWaitingLocked(): tổng số khách đang chờ đón tại các tầng (waitingPassengers)
+        // - countOnboardLocked(): tổng số khách đang ở trong cabin thang máy (onboardPassengers)
         return new Snapshot(
                 elevatorId,
                 currentFloor,
@@ -312,6 +315,12 @@ public class ElevatorController {
             if (arriving != null) {
                 for (ActivePassenger active : arriving) {
                     PassengerRequest req = active.request;
+                    // Công thức tính thời gian di chuyển (ms):
+                    //   travelTimeMs = max(0, now - active.pickedUpAt)
+                    // - active.pickedUpAt: mốc thời gian khách bước lên thang tại tầng gọi (fromFloor)
+                    // - now              : mốc thời gian thang mở cửa trả khách tại tầng đích (toFloor)
+                    // - Duration.between(...).toMillis(): hiệu thời gian đổi sang mili-giây
+                    // - Math.max(0L, ...): chặn dưới bằng 0 để tránh giá trị âm nếu đồng hồ hệ thống bị lệch
                     long travelTimeMs = Math.max(0L, Duration.between(active.pickedUpAt, now).toMillis());
                     TripStat stat = new TripStat(
                             req.requestId(),
@@ -355,6 +364,12 @@ public class ElevatorController {
                     PassengerRequest req = iterator.next();
                     if (req.direction() == direction) {
                         iterator.remove();
+                        // Công thức tính thời gian chờ (ms):
+                        //   waitTimeMs = max(0, now - req.createdAt())
+                        // - req.createdAt(): mốc thời gian khách gửi yêu cầu gọi thang (lệnh CALL)
+                        // - now            : mốc thời gian thang đến tầng gọi (fromFloor) và đón khách
+                        // - Duration.between(...).toMillis(): hiệu thời gian đổi sang mili-giây
+                        // - Math.max(0L, ...): chặn dưới bằng 0 để đảm bảo thời gian chờ không âm
                         long waitTimeMs = Math.max(0L, Duration.between(req.createdAt(), now).toMillis());
                         ActivePassenger active = new ActivePassenger(req, now, waitTimeMs);
                         onboardPassengers.computeIfAbsent(req.toFloor(), k -> new ArrayList<>()).add(active);
@@ -465,6 +480,10 @@ public class ElevatorController {
 
         for (Integer candidate : candidates) {
             if (candidate != null) {
+                // Công thức khoảng cách tầng: dist = |candidate - floor|
+                // - candidate: tầng dừng ứng viên gần nhất phía trên (ceiling) hoặc phía dưới (floor)
+                // - floor    : tầng hiện tại của thang máy
+                // Chọn ứng viên có dist nhỏ nhất để quyết định hướng di chuyển ban đầu khi rời IDLE
                 int dist = Math.abs(candidate - floor);
                 if (dist < bestDist) {
                     bestDist = dist;
@@ -532,6 +551,8 @@ public class ElevatorController {
     }
 
     private StateLog createStateLogLocked() {
+        // pendingCount = countWaitingLocked() + countOnboardLocked()
+        // Tổng số hành khách thang đang phụ trách (đang chờ đón + đang trong cabin) tại thời điểm ghi log
         return new StateLog(
                 LocalDateTime.now(),
                 elevatorId,
