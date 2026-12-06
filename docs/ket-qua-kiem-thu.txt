@@ -1,0 +1,120 @@
+============================================================================ 
+  KET QUA KIEM THU TU DONG - AJP201_D24_ELEVATOR 
+============================================================================ 
+[BUILD] Dang bien dich toan bo src\ va test\ ... 
+[BUILD] Bien dich thanh cong 
+ 
+---------------------------------------------------------------------------- 
+[RUN] Step1Test 
+---------------------------------------------------------------------------- 
+=== KIEM THU BUOC 1 ===
+Config: HOST=127.0.0.1, PORT=9090, FLOORS=1..10
+Request: PassengerRequest[requestId=1, clientName=Client-1, fromFloor=2, toFloor=7, createdAt=2026-12-06T06:38:36.592026100Z] | Direction=UP
+TripStat: TripStat[requestId=1, clientName=Client-1, fromFloor=2, toFloor=7, waitTimeMs=1200, travelTimeMs=3000, elevatorId=1]
+StateLog: StateLog[timestamp=2026-12-06T13:38:36.682845100, elevatorId=1, floor=2, state=MOVING_UP, direction=UP, pendingCount=1]
+Bat thanh cong InvalidFloorException -> Tang khong hop le: 99 (cho phep tu 1 den 10)
+Bat thanh cong ProtocolException -> Lenh sai dinh dang: INVALID_CMD
+=== BUOC 1 THANH CONG ===
+[RESULT] PASS - Step1Test 
+ 
+---------------------------------------------------------------------------- 
+[RUN] Step2Test 
+---------------------------------------------------------------------------- 
+=== KIEM THU BUOC 2: LOI MO PHONG THANG MAY (LOOK) ===
+[CHECK ERROR] Bat dung loi tang: Tang goi va tang den phai khac nhau (3)
+[SUBMIT] Req#1 | Client-2: 3 -> 8 (UP)
+[SUBMIT] Req#2 | Client-3: 3 -> 7 (UP)
+[SUBMIT] Req#3 | Client-1: 1 -> 5 (UP)
+[STATE] Elevator#1 | Tang  1 | DOOR_OPEN   | Huong UP   | Pending=3
+  >>> DON KHACH  | Req#3 (Client-1) tai tang 1 -> di tang 5 | wait=836ms
+[STATE] Elevator#1 | Tang  1 | MOVING_UP   | Huong UP   | Pending=3
+[STATE] Elevator#1 | Tang  2 | MOVING_UP   | Huong UP   | Pending=3
+[SUBMIT] Req#4 | Client-4: 6 -> 2 (DOWN)
+[STATE] Elevator#1 | Tang  3 | DOOR_OPEN   | Huong UP   | Pending=4
+  >>> DON KHACH  | Req#1 (Client-2) tai tang 3 -> di tang 8 | wait=2850ms
+  >>> DON KHACH  | Req#2 (Client-3) tai tang 3 -> di tang 7 | wait=2849ms
+[STATE] Elevator#1 | Tang  3 | MOVING_UP   | Huong UP   | Pending=4
+[STATE] Elevator#1 | Tang  4 | MOVING_UP   | Huong UP   | Pending=4
+[SUBMIT] Req#5 | Client-5: 4 -> 1 (DOWN)
+[STATE] Elevator#1 | Tang  5 | DOOR_OPEN   | Huong UP   | Pending=5
+  <<< TRA KHACH  | Req#3 (Client-1) tai tang 5 | wait=836ms | travel=4041ms
+[STATE] Elevator#1 | Tang  5 | MOVING_UP   | Huong UP   | Pending=4
+[STATE] Elevator#1 | Tang  6 | MOVING_UP   | Huong UP   | Pending=4
+[STATE] Elevator#1 | Tang  7 | DOOR_OPEN   | Huong UP   | Pending=4
+  <<< TRA KHACH  | Req#2 (Client-3) tai tang 7 | wait=2849ms | travel=4036ms
+[STATE] Elevator#1 | Tang  7 | MOVING_UP   | Huong UP   | Pending=3
+[STATE] Elevator#1 | Tang  8 | DOOR_OPEN   | Huong UP   | Pending=3
+  <<< TRA KHACH  | Req#1 (Client-2) tai tang 8 | wait=2850ms | travel=5441ms
+[STATE] Elevator#1 | Tang  8 | MOVING_DOWN | Huong DOWN | Pending=2
+[STATE] Elevator#1 | Tang  7 | MOVING_DOWN | Huong DOWN | Pending=2
+[STATE] Elevator#1 | Tang  6 | DOOR_OPEN   | Huong DOWN | Pending=2
+  >>> DON KHACH  | Req#4 (Client-4) tai tang 6 -> di tang 2 | wait=8758ms
+[STATE] Elevator#1 | Tang  6 | MOVING_DOWN | Huong DOWN | Pending=2
+[STATE] Elevator#1 | Tang  5 | MOVING_DOWN | Huong DOWN | Pending=2
+[STATE] Elevator#1 | Tang  4 | DOOR_OPEN   | Huong DOWN | Pending=2
+  >>> DON KHACH  | Req#5 (Client-5) tai tang 4 -> di tang 1 | wait=8263ms
+[STATE] Elevator#1 | Tang  4 | MOVING_DOWN | Huong DOWN | Pending=2
+[STATE] Elevator#1 | Tang  3 | MOVING_DOWN | Huong DOWN | Pending=2
+[STATE] Elevator#1 | Tang  2 | DOOR_OPEN   | Huong DOWN | Pending=2
+  <<< TRA KHACH  | Req#4 (Client-4) tai tang 2 | wait=8758ms | travel=4011ms
+[STATE] Elevator#1 | Tang  2 | MOVING_DOWN | Huong DOWN | Pending=1
+[STATE] Elevator#1 | Tang  1 | DOOR_OPEN   | Huong DOWN | Pending=1
+  <<< TRA KHACH  | Req#5 (Client-5) tai tang 1 | wait=8263ms | travel=3409ms
+[STATE] Elevator#1 | Tang  1 | IDLE        | Huong NONE | Pending=0
+Trang thai cuoi: Elevator#1 | Floor=1 | State=IDLE | Direction=NONE | UpStops=[] | DownStops=[] | Waiting=0 | Onboard=0
+Tong so chuyen da hoan thanh: 5/5
+=== BUOC 2 THANH CONG ===
+[RESULT] PASS - Step2Test 
+ 
+---------------------------------------------------------------------------- 
+[RUN] Step4Test 
+---------------------------------------------------------------------------- 
+=== KIEM THU BUOC 4: STATSSERVICE, STREAMS VA XUAT CSV ===
+  >>> DON Req#1 (Client-1) tai tang 1 | wait=842 ms
+  >>> DON Req#2 (Client-2) tai tang 3 | wait=2853 ms
+  >>> DON Req#3 (Client-3) tai tang 3 | wait=2853 ms
+  <<< TRA Req#1 (Client-1) tai tang 4 | wait=842 ms | travel=3420 ms
+  <<< TRA Req#3 (Client-3) tai tang 5 | wait=2853 ms | travel=2812 ms
+  <<< TRA Req#2 (Client-2) tai tang 6 | wait=2853 ms | travel=4219 ms
+  >>> DON Req#4 (Client-4) tai tang 5 | wait=8480 ms
+  <<< TRA Req#4 (Client-4) tai tang 2 | wait=8480 ms | travel=2607 ms
+
+================ BAO CAO THONG KE THANG MAY ================
+Tong so ban ghi trang thai (StateLog): 17
+Tong so chuyen di hoan thanh (TripStat): 4
+Thoi gian CHO (waitTimeMs)      : TB=3757,0 ms | Min=842 ms | Max=8480 ms
+Thoi gian DI CHUYEN (travelMs)  : TB=3264,5 ms | Min=2607 ms | Max=4219 ms
+
+--- Thong ke thoi gian cho theo tang goi (fromFloor) ---
+  Tang  1: 1 chuyen | Cho TB=842,0 ms | Min=842 ms | Max=842 ms
+  Tang  3: 2 chuyen | Cho TB=2853,0 ms | Min=2853 ms | Max=2853 ms
+  Tang  5: 1 chuyen | Cho TB=8480,0 ms | Min=8480 ms | Max=8480 ms
+
+--- Danh sach chuyen di (sap xep theo waitTimeMs giam dan) ---
+  Req#4 (Client-4): 5 -> 2 | wait=8480 ms | travel=2607 ms | Elevator#1
+  Req#3 (Client-3): 3 -> 5 | wait=2853 ms | travel=2812 ms | Elevator#1
+  Req#2 (Client-2): 3 -> 6 | wait=2853 ms | travel=4219 ms | Elevator#1
+  Req#1 (Client-1): 1 -> 4 | wait=842 ms | travel=3420 ms | Elevator#1
+CSV StateLog : D:\tải xuống\AJP201_D24_Elevator-main\data\state_log.csv
+CSV TripStats: D:\tải xuống\AJP201_D24_Elevator-main\data\trip_stats.csv
+============================================================
+
+Chuoi STATS TCP:
+Trips=4 | StateLogs=17 | Wait(ms)[avg=3757,0, min=842, max=8480] | Travel(ms)[avg=3264,5, min=2607, max=4219] | TheoTangGoi=[T1:1 chuyen(cho TB 842ms), T3:2 chuyen(cho TB 2853ms), T5:1 chuyen(cho TB 8480ms)]
+
+--- Kiem tra doc tep CSV ---
+So dong data/state_log.csv  (gom header): 18
+So dong data/trip_stats.csv (gom header): 5
+Noi dung data/trip_stats.csv:
+  request_id,client_name,from_floor,to_floor,wait_time_ms,travel_time_ms,elevator_id
+  1,Client-1,1,4,842,3420,1
+  3,Client-3,3,5,2853,2812,1
+  2,Client-2,3,6,2853,4219,1
+  4,Client-4,5,2,8480,2607,1
+
+=== BUOC 4 THANH CONG ===
+[RESULT] PASS - Step4Test 
+ 
+---------------------------------------------------------------------------- 
+[RUN] Step5Test (lan 1/3) 
+---------------------------------------------------------------------------- 

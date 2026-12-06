@@ -1,0 +1,23 @@
+
+========================================================================================================================================
+                          BANG SO SANH HIEU NANG HE THONG THANG MAY (BENCHMARK - DE D24 NHOM C)
+========================================================================================================================================
+Thoi gian chay : 2026-12-06 13:37:16
+Kich ban       : 20 yeu cau goi thang dong thoi | Random seed = 20260424 | Tang 1..10 | FLOOR_TRAVEL_MS=600, DOOR_OPEN_MS=800
+
++--------------------------------+-----------+-------------+--------------+--------------+-------------------+---------------------+--------------------+---------------+
+| Cau hinh                       | So chuyen | Cho TB (ms) | Cho Min (ms) | Cho Max (ms) | Di chuyen TB (ms) | Tong thoi gian (ms) |   % giam cho vs 1E | Phan bo E1/E2 |
++--------------------------------+-----------+-------------+--------------+--------------+-------------------+---------------------+--------------------+---------------+
+| 1 thang may (LOOK co ban)      |        20 |      8891,7 |          803 |        19975 |            4718,5 |               24875 |         Moc (0.0%) |        20 / - |
+| 2 thang - NearestSmartPolicy   |        20 |      8713,3 |          814 |        20681 |            4163,9 |               23921 |              +2,0% |        11 / 9 |
+| 2 thang - LeastLoadedPolicy    |        20 |      8959,9 |          810 |        21487 |            4249,4 |               24755 |              -0,8% |        11 / 9 |
++--------------------------------+-----------+-------------+--------------+--------------+-------------------+---------------------+--------------------+---------------+
+
+NHAN XET NGAN:
+1. Hieu qua mo rong 2 thang may so voi 1 thang may:
+   - NearestSmartPolicy giam thoi gian cho trung binh 2,0% (tu 8891,7 ms xuong 8713,3 ms) va giam tong thoi gian hoan thanh 3,8% (tu 24875 ms xuong 23921 ms).
+   - LeastLoadedPolicy giam thoi gian cho trung binh -0,8% (tu 8891,7 ms xuong 8959,9 ms) va giam tong thoi gian hoan thanh 0,5% (tu 24875 ms xuong 24755 ms).
+2. So sanh 2 chien luoc dieu phoi (NearestSmartPolicy vs LeastLoadedPolicy):
+   - NearestSmartPolicy cho thoi gian cho TB thap hon (8713,3 ms so voi 8959,9 ms) nho ket hop khoang cach, huong thuan duong va tai hien tai.
+3. Phan bo tai: Ca 2 chien luoc deu chia tai hieu qua cho ca Elevator#1 va Elevator#2 (Smart: 11/9, LeastLoaded: 11/9), khong xay ra mat yeu cau hay deadlock.
+========================================================================================================================================
